@@ -1,0 +1,1387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TempMail — Disposable Email</title>
+<style>
+/* ============================================
+   TempMail Design Tokens
+   GitHub Dark Theme
+   ============================================ */
+:root {
+  --color-bg-base:      #0D1117;
+  --color-surface-1:    #161B22;
+  --color-surface-2:    #1C2128;
+  --color-surface-3:    #21262D;
+  --color-border:       #30363D;
+  --color-border-light: #3D444D;
+
+  --color-text-primary:   #E6EDF3;
+  --color-text-secondary: #8B949E;
+  --color-text-muted:     #484F58;
+
+  --color-accent:       #58A6FF;
+  --color-accent-hover: #79B8FF;
+  --color-accent-dim:   rgba(88, 166, 255, 0.15);
+
+  --color-success:      #3FB950;
+  --color-success-dim:  rgba(63, 185, 80, 0.15);
+  --color-warning:      #D29922;
+  --color-warning-dim:  rgba(210, 153, 34, 0.15);
+  --color-error:        #F85149;
+  --color-error-dim:    rgba(248, 81, 73, 0.15);
+
+  --color-otp-text:   #FBBF24;
+  --color-otp-bg:     rgba(251, 191, 36, 0.08);
+  --color-otp-border: rgba(251, 191, 36, 0.30);
+  --color-otp-glow:   rgba(251, 191, 36, 0.20);
+
+  --font-ui:   -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Inter', Arial, sans-serif;
+  --font-mono: 'JetBrains Mono', 'Fira Code', 'SF Mono', 'Consolas', monospace;
+
+  --radius-sm:   4px;
+  --radius-md:   8px;
+  --radius-lg:   12px;
+  --radius-pill: 9999px;
+
+  --topbar-height: 60px;
+  --inbox-width:   360px;
+
+  --transition-fast:   100ms ease;
+  --transition-normal: 200ms ease;
+  --transition-slow:   300ms cubic-bezier(0.4, 0, 0.2, 1);
+
+  --shadow-sm:  0 1px 3px rgba(0,0,0,0.4);
+  --shadow-md:  0 4px 12px rgba(0,0,0,0.5);
+  --shadow-otp: 0 0 12px var(--color-otp-glow);
+}
+
+/* ============================================
+   Reset & Base
+   ============================================ */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  height: 100%;
+  background: var(--color-bg-base);
+  color: var(--color-text-primary);
+  font-family: var(--font-ui);
+  font-size: 14px;
+  line-height: 1.5;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+button {
+  font-family: var(--font-ui);
+  font-size: 13px;
+  cursor: pointer;
+  border: none;
+  outline: none;
+  background: none;
+  color: inherit;
+}
+
+button:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+/* ============================================
+   Keyframes
+   ============================================ */
+@keyframes shimmer {
+  0%   { background-position: -200% 0; }
+  100% { background-position: 200% 0; }
+}
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(8px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+@keyframes badgePop {
+  0%   { opacity: 0; transform: scale(0.85); }
+  60%  { transform: scale(1.04); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes copyPop {
+  0%   { transform: scale(1); }
+  40%  { transform: scale(0.92); }
+  70%  { transform: scale(1.06); }
+  100% { transform: scale(1); }
+}
+@keyframes toastIn {
+  from { opacity: 0; transform: translateX(120%); }
+  to   { opacity: 1; transform: translateX(0); }
+}
+@keyframes toastOut {
+  from { opacity: 1; transform: translateX(0); }
+  to   { opacity: 0; transform: translateX(120%); }
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.4; }
+}
+
+/* ============================================
+   Layout
+   ============================================ */
+#app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+/* --- Topbar --- */
+#topbar {
+  height: var(--topbar-height);
+  min-height: var(--topbar-height);
+  background: var(--color-surface-1);
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 0 16px;
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+
+.logo {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 700;
+  font-size: 16px;
+  color: var(--color-text-primary);
+  white-space: nowrap;
+  text-decoration: none;
+}
+.logo-icon { font-size: 18px; }
+
+.topbar-email-wrap {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+#email-display {
+  font-family: var(--font-mono);
+  font-size: 13px;
+  color: var(--color-text-primary);
+  background: var(--color-surface-3);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-pill);
+  padding: 5px 12px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 360px;
+  min-width: 80px;
+  transition: color var(--transition-normal);
+}
+#email-display.loading-text {
+  animation: pulse 1.5s ease infinite;
+  color: var(--color-text-muted);
+}
+
+.topbar-actions { display: flex; align-items: center; gap: 6px; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background var(--transition-fast), color var(--transition-fast), border-color var(--transition-fast), transform var(--transition-fast);
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) {
+  background: var(--color-surface-3);
+  color: var(--color-text-primary);
+  border-color: var(--color-border-light);
+}
+.btn:disabled { opacity: 0.5; cursor: not-allowed; }
+.btn.btn-success { background: var(--color-success-dim); color: var(--color-success); border-color: rgba(63,185,80,0.3); animation: copyPop 300ms ease; }
+.btn.btn-error   { background: var(--color-error-dim);   color: var(--color-error);   border-color: rgba(248,81,73,0.3); }
+.btn.spinning svg, .btn.spinning .btn-icon { animation: spin 0.6s linear infinite; }
+
+/* --- Main layout --- */
+#main {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+/* --- Sidebar / Inbox --- */
+#sidebar {
+  width: var(--inbox-width);
+  min-width: var(--inbox-width);
+  display: flex;
+  flex-direction: column;
+  border-right: 1px solid var(--color-border);
+  background: var(--color-surface-1);
+  overflow: hidden;
+}
+
+/* --- Refresh bar --- */
+#refresh-bar {
+  padding: 8px 12px 6px;
+  border-bottom: 1px solid var(--color-border);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+  transition: background var(--transition-fast);
+}
+#refresh-bar:hover { background: var(--color-surface-2); }
+
+#refresh-icon {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  display: inline-block;
+  line-height: 1;
+}
+#refresh-icon.spinning { animation: spin 0.6s linear infinite; }
+
+#refresh-track {
+  flex: 1;
+  height: 4px;
+  background: var(--color-surface-3);
+  border-radius: var(--radius-pill);
+  overflow: hidden;
+}
+#refresh-fill {
+  height: 100%;
+  background: var(--color-accent);
+  border-radius: var(--radius-pill);
+  transition: width 1s linear, background var(--transition-normal);
+  width: 100%;
+}
+#refresh-fill.warning { background: var(--color-warning); }
+
+#refresh-label {
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--color-text-muted);
+  min-width: 48px;
+  text-align: right;
+}
+
+/* --- Mail list --- */
+#mail-list-wrap {
+  flex: 1;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+#mail-list-wrap::-webkit-scrollbar { width: 4px; }
+#mail-list-wrap::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 2px; }
+
+#mail-list {
+  list-style: none;
+  padding: 0;
+}
+
+/* Skeleton loader */
+.skeleton-card {
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--color-border);
+}
+.skeleton-line {
+  height: 10px;
+  border-radius: var(--radius-pill);
+  background: linear-gradient(90deg, var(--color-surface-2) 25%, var(--color-surface-3) 50%, var(--color-surface-2) 75%);
+  background-size: 200% 100%;
+  animation: shimmer 1.5s infinite;
+  margin-bottom: 8px;
+}
+.skeleton-line:last-child { margin-bottom: 0; width: 65%; }
+
+/* Mail card */
+.mail-card {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 12px 14px 12px 16px;
+  border-bottom: 1px solid var(--color-border);
+  cursor: pointer;
+  position: relative;
+  transition: background var(--transition-fast);
+  animation: fadeInUp 200ms ease both;
+  border-left: 3px solid transparent;
+}
+.mail-card:hover { background: var(--color-surface-2); }
+.mail-card.unread { border-left-color: var(--color-accent); }
+.mail-card.active  { background: var(--color-surface-2); border-left-color: var(--color-accent); }
+
+.mail-card-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+.mail-from {
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+}
+.mail-card.unread .mail-from { color: var(--color-text-primary); font-weight: 600; }
+.mail-time {
+  font-size: 11px;
+  font-family: var(--font-mono);
+  color: var(--color-text-muted);
+  white-space: nowrap;
+}
+.mail-subject {
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mail-card.unread .mail-subject { color: var(--color-text-primary); font-weight: 600; }
+
+/* Empty / error states */
+.inbox-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 48px 24px;
+  text-align: center;
+  color: var(--color-text-muted);
+  animation: fadeInUp 200ms ease;
+}
+.inbox-state .state-icon { font-size: 36px; opacity: 0.35; }
+.inbox-state .state-title { font-size: 14px; color: var(--color-text-secondary); font-weight: 500; }
+.inbox-state .state-sub { font-size: 12px; line-height: 1.6; }
+.inbox-state .btn-refresh-manual {
+  margin-top: 4px;
+  padding: 6px 14px;
+  font-size: 12px;
+  border-radius: var(--radius-md);
+  background: var(--color-surface-2);
+  border: 1px solid var(--color-border);
+  color: var(--color-text-secondary);
+}
+.inbox-state .btn-refresh-manual:hover { color: var(--color-text-primary); border-color: var(--color-border-light); }
+
+/* --- Detail panel --- */
+#detail {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--color-bg-base);
+}
+
+#detail-placeholder {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  color: var(--color-text-muted);
+  text-align: center;
+  padding: 40px;
+}
+#detail-placeholder .ph-icon { font-size: 48px; opacity: 0.2; }
+#detail-placeholder .ph-title { font-size: 15px; color: var(--color-text-secondary); font-weight: 500; }
+#detail-placeholder .ph-sub { font-size: 12px; max-width: 280px; line-height: 1.6; }
+
+#detail-content {
+  display: none;
+  flex-direction: column;
+  height: 100%;
+  overflow: hidden;
+}
+#detail-content.visible { display: flex; }
+
+#detail-header {
+  padding: 16px 20px 12px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface-1);
+}
+#detail-subject {
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--color-text-primary);
+  margin-bottom: 6px;
+  word-break: break-word;
+}
+.detail-meta {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--color-text-secondary);
+}
+.detail-meta span { display: flex; align-items: center; gap: 4px; }
+
+#detail-body-wrap {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px;
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-border) transparent;
+}
+#detail-body-wrap::-webkit-scrollbar { width: 4px; }
+#detail-body-wrap::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 2px; }
+
+/* OTP badges */
+#code-section {
+  display: none;
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+#code-section.visible { display: block; animation: fadeInUp 250ms ease; }
+.code-section-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+  margin-bottom: 10px;
+}
+#code-badges { display: flex; gap: 10px; flex-wrap: wrap; }
+
+.otp-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--color-otp-bg);
+  border: 1px solid var(--color-otp-border);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-otp);
+  animation: badgePop 250ms ease both;
+}
+.otp-code {
+  font-family: var(--font-mono);
+  font-size: 1.75rem;
+  font-weight: 700;
+  color: var(--color-otp-text);
+  letter-spacing: 0.15em;
+  line-height: 1;
+  user-select: all;
+}
+.otp-copy-btn {
+  font-size: 11px;
+  font-weight: 500;
+  padding: 4px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-otp-border);
+  color: var(--color-otp-text);
+  background: transparent;
+  transition: background var(--transition-fast);
+}
+.otp-copy-btn:hover { background: rgba(251,191,36,0.12); }
+.otp-copy-btn.copied { background: rgba(63,185,80,0.15); color: var(--color-success); border-color: rgba(63,185,80,0.3); }
+
+/* AI summary */
+#ai-section {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  background: var(--color-surface-1);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+}
+.ai-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.ai-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-text-muted);
+}
+#ai-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 12px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface-2);
+  color: var(--color-text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+  transition: background var(--transition-fast), color var(--transition-fast);
+}
+#ai-btn:hover:not(:disabled) { background: var(--color-surface-3); color: var(--color-text-primary); }
+#ai-btn:disabled { opacity: 0.55; cursor: not-allowed; }
+#ai-btn .btn-spinner { display: none; animation: spin 0.7s linear infinite; }
+#ai-btn.loading .btn-spinner { display: inline-block; }
+#ai-btn.loading .btn-star { display: none; }
+
+#ai-output {
+  display: none;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  line-height: 1.65;
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid var(--color-border);
+}
+#ai-output.visible { display: block; }
+
+/* Mail body iframe */
+#mail-iframe {
+  width: 100%;
+  min-height: 300px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: #fff;
+  display: block;
+}
+
+/* Plain text body */
+#mail-plain {
+  display: none;
+  font-size: 13px;
+  color: var(--color-text-secondary);
+  line-height: 1.7;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+#mail-plain.visible { display: block; }
+
+/* ============================================
+   Toast
+   ============================================ */
+#toast-container {
+  position: fixed;
+  top: 70px;
+  right: 16px;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  pointer-events: none;
+}
+.toast {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  border-radius: var(--radius-md);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: var(--shadow-md);
+  animation: toastIn 250ms ease both;
+  pointer-events: auto;
+  max-width: 320px;
+  word-break: break-word;
+}
+.toast.success { background: #1a2e1a; color: var(--color-success); border: 1px solid rgba(63,185,80,0.3); }
+.toast.error   { background: #2a1214; color: var(--color-error);   border: 1px solid rgba(248,81,73,0.3); }
+.toast.info    { background: #141c2a; color: var(--color-accent);  border: 1px solid rgba(88,166,255,0.3); }
+.toast.leaving { animation: toastOut 250ms ease forwards; }
+
+/* ============================================
+   Mobile responsive
+   ============================================ */
+#mobile-back-btn {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  padding: 8px 16px;
+  background: var(--color-surface-1);
+  border-bottom: 1px solid var(--color-border);
+  font-size: 13px;
+  color: var(--color-accent);
+  cursor: pointer;
+  font-weight: 500;
+}
+
+@media (max-width: 768px) {
+  :root { --inbox-width: 100%; }
+
+  #topbar { gap: 8px; }
+  #email-display { max-width: 160px; font-size: 12px; }
+
+  #sidebar { width: 100%; min-width: 0; border-right: none; }
+
+  #detail {
+    position: fixed;
+    inset: 0;
+    top: var(--topbar-height);
+    z-index: 100;
+    background: var(--color-bg-base);
+    transform: translateX(100%);
+    transition: transform var(--transition-slow);
+  }
+  #detail.open { transform: translateX(0); }
+
+  #mobile-back-btn { display: flex; }
+}
+</style>
+</head>
+<body>
+
+<div id="app">
+  <!-- Topbar -->
+  <header id="topbar" role="banner">
+    <span class="logo" aria-label="TempMail">
+      <span class="logo-icon">⚡</span>TempMail
+    </span>
+
+    <div class="topbar-email-wrap">
+      <span id="email-display" class="loading-text" title="Your temporary email address">Generating address…</span>
+    </div>
+
+    <div class="topbar-actions">
+      <button id="copy-btn" class="btn" aria-label="Copy email address" title="Copy email address" disabled>
+        <span class="btn-icon">📋</span>
+        <span class="btn-text">Copy</span>
+      </button>
+      <button id="new-addr-btn" class="btn" aria-label="Get new email address" title="Get new address" disabled>
+        <span class="btn-icon">🔄</span>
+        <span class="btn-text">New</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main -->
+  <div id="main" role="main">
+    <!-- Sidebar -->
+    <aside id="sidebar" aria-label="Inbox">
+      <!-- Refresh countdown bar -->
+      <div id="refresh-bar" role="button" aria-label="Refresh inbox" tabindex="0">
+        <span id="refresh-icon" aria-hidden="true">🔄</span>
+        <div id="refresh-track" role="progressbar" aria-valuemin="0" aria-valuemax="10" aria-valuenow="10">
+          <div id="refresh-fill"></div>
+        </div>
+        <span id="refresh-label">10s</span>
+      </div>
+
+      <!-- Mail list -->
+      <div id="mail-list-wrap">
+        <ul id="mail-list" role="list" aria-label="Email messages">
+          <li class="skeleton-card" aria-hidden="true">
+            <div class="skeleton-line" style="width:55%"></div>
+            <div class="skeleton-line" style="width:90%"></div>
+            <div class="skeleton-line"></div>
+          </li>
+          <li class="skeleton-card" aria-hidden="true">
+            <div class="skeleton-line" style="width:40%"></div>
+            <div class="skeleton-line" style="width:80%"></div>
+            <div class="skeleton-line"></div>
+          </li>
+        </ul>
+      </div>
+    </aside>
+
+    <!-- Detail panel -->
+    <section id="detail" aria-label="Email detail">
+      <!-- Mobile back button -->
+      <button id="mobile-back-btn" aria-label="Back to inbox">
+        ← Back to inbox
+      </button>
+
+      <!-- Placeholder -->
+      <div id="detail-placeholder" role="status">
+        <div class="ph-icon" aria-hidden="true">📬</div>
+        <div class="ph-title">Select an email to read</div>
+        <div class="ph-sub">Your temporary inbox auto-refreshes every 10 seconds. New emails appear here instantly.</div>
+      </div>
+
+      <!-- Content -->
+      <div id="detail-content" aria-live="polite">
+        <div id="detail-header">
+          <div id="detail-subject"></div>
+          <div class="detail-meta">
+            <span id="detail-from"></span>
+            <span id="detail-time"></span>
+          </div>
+        </div>
+
+        <div id="detail-body-wrap">
+          <!-- OTP section -->
+          <div id="code-section" role="region" aria-label="Detected verification codes">
+            <div class="code-section-label">🔑 Verification Code Detected</div>
+            <div id="code-badges"></div>
+          </div>
+
+          <!-- AI summary -->
+          <div id="ai-section" role="region" aria-label="AI summary">
+            <div class="ai-header">
+              <span class="ai-label">✨ AI Summary</span>
+              <button id="ai-btn" aria-label="Generate AI summary">
+                <span class="btn-star">✨</span>
+                <span class="btn-spinner">⟳</span>
+                <span id="ai-btn-text">Summarize</span>
+              </button>
+            </div>
+            <div id="ai-output" aria-live="polite"></div>
+          </div>
+
+          <!-- Email body -->
+          <iframe id="mail-iframe" sandbox="allow-same-origin" title="Email content" srcdoc=""></iframe>
+          <pre id="mail-plain"></pre>
+        </div>
+      </div>
+    </section>
+  </div>
+</div>
+
+<!-- Toast container -->
+<div id="toast-container" role="region" aria-label="Notifications" aria-live="polite"></div>
+
+<script src="https://js.puter.com/v2/"></script>
+<script>
+/* ============================================
+   Section 1: Config Constants
+   ============================================ */
+const CONFIG = {
+  POLL_INTERVAL: 10,       // seconds
+  WARN_THRESHOLD: 3,       // seconds remaining before warning color
+  API_BASE: 'https://api.guerrillamail.com/ajax.php',
+  TOAST_DURATION: 2800,
+  COPY_FEEDBACK_MS: 2000,
+  OTP_REGEX: /\b\d{4,8}\b/g,
+  MAX_OTP_CANDIDATES: 3,
+};
+
+/* ============================================
+   Section 2: AppState
+   ============================================ */
+const AppState = {
+  sidToken: null,
+  emailAddr: null,
+  seqNum: 0,
+  emails: [],            // [{mail_id, mail_from, mail_subject, mail_timestamp, mail_read}]
+  selectedId: null,
+  openedEmails: {},      // mail_id -> full email data
+  aiCache: {},           // mail_id -> summary text
+  isLoading: false,
+  pollTimer: null,
+  countdownTimer: null,
+  secondsLeft: CONFIG.POLL_INTERVAL,
+  useJsonp: false,       // CORS fallback flag
+};
+
+/* ============================================
+   Section 3: Guerrilla Mail API Module
+   ============================================ */
+const GuerrillaAPI = (() => {
+  let jsonpCtr = 0;
+
+  function buildUrl(params) {
+    const qs = Object.entries(params).map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&');
+    return `${CONFIG.API_BASE}?${qs}`;
+  }
+
+  async function fetchJSON(params) {
+    const url = buildUrl(params);
+    const res = await fetch(url, { cache: 'no-store' });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  function fetchJSONP(params) {
+    return new Promise((resolve, reject) => {
+      const cbName = `_gm_cb_${++jsonpCtr}`;
+      const url = buildUrl({ ...params, callback: cbName });
+      const script = document.createElement('script');
+      const timeout = setTimeout(() => {
+        cleanup();
+        reject(new Error('JSONP timeout'));
+      }, 8000);
+
+      window[cbName] = (data) => { cleanup(); resolve(data); };
+      script.onerror = () => { cleanup(); reject(new Error('JSONP error')); };
+      function cleanup() {
+        clearTimeout(timeout);
+        delete window[cbName];
+        script.remove();
+      }
+      script.src = url;
+      document.head.appendChild(script);
+    });
+  }
+
+  async function call(params) {
+    if (AppState.useJsonp) return fetchJSONP(params);
+    try {
+      return await fetchJSON(params);
+    } catch (e) {
+      if (e.name === 'TypeError' || e.message.includes('Failed to fetch') || e.message.includes('NetworkError')) {
+        console.warn('[TempMail] Falling back to JSONP', e);
+        AppState.useJsonp = true;
+        return fetchJSONP(params);
+      }
+      throw e;
+    }
+  }
+
+  return {
+    async getEmail() {
+      const data = await call({ f: 'get_email_address', lang: 'en' });
+      return data; // {email_addr, sid_token, ...}
+    },
+
+    async checkEmail(sidToken, seq) {
+      const data = await call({ f: 'check_email', seq: seq || 0, sid_token: sidToken });
+      return data; // {list: [...], count, ...}
+    },
+
+    async fetchEmail(emailId, sidToken) {
+      const data = await call({ f: 'fetch_email', email_id: emailId, sid_token: sidToken });
+      return data; // {mail_id, mail_from, mail_subject, mail_body, ...}
+    },
+
+    async newAddress() {
+      // Get a fresh session (new random address)
+      const data = await call({ f: 'get_email_address', lang: 'en' });
+      return data;
+    },
+  };
+})();
+
+/* ============================================
+   Section 4: Code Detector Module
+   ============================================ */
+const CodeDetector = {
+  extract(text) {
+    if (!text) return [];
+    // Strip HTML tags first
+    const plain = text.replace(/<[^>]+>/g, ' ');
+    const matches = [...new Set(plain.match(CONFIG.OTP_REGEX) || [])];
+    // Filter obvious false positives (years, very common numbers)
+    const filtered = matches.filter(m => {
+      const n = parseInt(m, 10);
+      if (m.length === 4 && n >= 1900 && n <= 2030) return false; // years
+      return true;
+    });
+    return filtered.slice(0, CONFIG.MAX_OTP_CANDIDATES);
+  },
+};
+
+/* ============================================
+   Section 5: AI Summarizer Module (Puter.js)
+   ============================================ */
+const AISummarizer = {
+  async summarize(mailId, text) {
+    if (AppState.aiCache[mailId]) return AppState.aiCache[mailId];
+    if (typeof puter === 'undefined' || !puter.ai) throw new Error('Puter.js not loaded');
+
+    const plain = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 2000);
+    const prompt = `Summarize this email in 2-3 concise sentences. Focus on the key action or information:\n\n${plain}`;
+    const response = await puter.ai.chat(prompt);
+    const summary = typeof response === 'string' ? response : (response?.message?.content?.[0]?.text || response?.toString() || 'No summary available.');
+    AppState.aiCache[mailId] = summary;
+    return summary;
+  },
+};
+
+/* ============================================
+   Section 6: Toast Module
+   ============================================ */
+const Toast = {
+  show(message, type = 'info') {
+    const container = document.getElementById('toast-container');
+    const el = document.createElement('div');
+    el.className = `toast ${type}`;
+    el.setAttribute('role', 'alert');
+    const icons = { success: '✓', error: '✕', info: 'ℹ' };
+    el.textContent = `${icons[type] || ''} ${message}`;
+    container.appendChild(el);
+
+    setTimeout(() => {
+      el.classList.add('leaving');
+      el.addEventListener('animationend', () => el.remove(), { once: true });
+    }, CONFIG.TOAST_DURATION);
+  },
+};
+
+/* ============================================
+   Section 7: Clipboard Module
+   ============================================ */
+const Clipboard = {
+  async copy(text) {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+    } else {
+      // Fallback for http://
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      if (!ok) throw new Error('execCommand failed');
+    }
+  },
+};
+
+/* ============================================
+   Section 8: Renderer Module
+   ============================================ */
+const Renderer = {
+  setEmail(addr) {
+    const el = document.getElementById('email-display');
+    el.textContent = addr;
+    el.classList.remove('loading-text');
+    el.title = addr;
+
+    const copyBtn = document.getElementById('copy-btn');
+    const newBtn = document.getElementById('new-addr-btn');
+    copyBtn.disabled = false;
+    newBtn.disabled = false;
+  },
+
+  setLoading() {
+    const list = document.getElementById('mail-list');
+    list.innerHTML = `
+      <li class="skeleton-card" aria-hidden="true">
+        <div class="skeleton-line" style="width:55%"></div>
+        <div class="skeleton-line" style="width:90%"></div>
+        <div class="skeleton-line"></div>
+      </li>
+      <li class="skeleton-card" aria-hidden="true">
+        <div class="skeleton-line" style="width:40%"></div>
+        <div class="skeleton-line" style="width:80%"></div>
+        <div class="skeleton-line"></div>
+      </li>`;
+  },
+
+  renderMailList(emails) {
+    const list = document.getElementById('mail-list');
+    if (!emails || emails.length === 0) {
+      list.innerHTML = `
+        <li>
+          <div class="inbox-state">
+            <div class="state-icon" aria-hidden="true">✉️</div>
+            <div class="state-title">Inbox is empty</div>
+            <div class="state-sub">Send an email to your address above. It will appear here within seconds.</div>
+            <button class="btn-refresh-manual" onclick="Poller.trigger()">🔄 Refresh now</button>
+          </div>
+        </li>`;
+      return;
+    }
+
+    list.innerHTML = emails.map((m, i) => {
+      const isUnread = !m.mail_read && m.mail_read !== '1';
+      const isActive = m.mail_id === AppState.selectedId;
+      const classes = ['mail-card', isUnread ? 'unread' : 'read', isActive ? 'active' : ''].filter(Boolean).join(' ');
+      const time = formatTime(parseInt(m.mail_timestamp, 10));
+      const style = `animation-delay: ${i * 40}ms`;
+      return `
+        <li role="listitem">
+          <div class="${classes}" style="${style}" data-id="${m.mail_id}" tabindex="0"
+               role="button" aria-label="Email from ${escHtml(m.mail_from)}: ${escHtml(m.mail_subject)}"
+               onclick="UI.openEmail('${m.mail_id}')"
+               onkeydown="if(event.key==='Enter'||event.key===' ')UI.openEmail('${m.mail_id}')">
+            <div class="mail-card-top">
+              <div class="mail-from">${escHtml(shortenEmail(m.mail_from))}</div>
+              <div class="mail-time">${time}</div>
+            </div>
+            <div class="mail-subject">${escHtml(m.mail_subject || '(no subject)')}</div>
+          </div>
+        </li>`;
+    }).join('');
+  },
+
+  renderDetail(mail) {
+    document.getElementById('detail-placeholder').style.display = 'none';
+    const content = document.getElementById('detail-content');
+    content.classList.add('visible');
+
+    document.getElementById('detail-subject').textContent = mail.mail_subject || '(no subject)';
+    document.getElementById('detail-from').textContent = `✉ ${mail.mail_from || ''}`;
+    document.getElementById('detail-time').textContent = `🕐 ${formatTime(parseInt(mail.mail_timestamp || mail.mail_date, 10), true)}`;
+
+    // OTP detection
+    const otpCodes = CodeDetector.extract((mail.mail_body || '') + ' ' + (mail.mail_subject || ''));
+    const codeSection = document.getElementById('code-section');
+    const codeBadges = document.getElementById('code-badges');
+    if (otpCodes.length > 0) {
+      codeBadges.innerHTML = otpCodes.map(code => `
+        <div class="otp-badge">
+          <span class="otp-code" aria-label="Verification code ${code}">${code}</span>
+          <button class="otp-copy-btn" aria-label="Copy code ${code}"
+                  onclick="UI.copyOtp(this, '${code}')">Copy</button>
+        </div>`).join('');
+      codeSection.classList.add('visible');
+    } else {
+      codeSection.classList.remove('visible');
+    }
+
+    // Reset AI section
+    document.getElementById('ai-btn').disabled = false;
+    document.getElementById('ai-btn').classList.remove('loading');
+    document.getElementById('ai-btn-text').textContent = 'Summarize';
+    const aiOutput = document.getElementById('ai-output');
+    aiOutput.classList.remove('visible');
+    aiOutput.textContent = '';
+
+    // Show cached AI summary if available
+    if (AppState.aiCache[mail.mail_id]) {
+      aiOutput.textContent = AppState.aiCache[mail.mail_id];
+      aiOutput.classList.add('visible');
+      document.getElementById('ai-btn-text').textContent = 'Re-summarize';
+    }
+
+    // Render body
+    const iframe = document.getElementById('mail-iframe');
+    const plain = document.getElementById('mail-plain');
+    const body = mail.mail_body || '';
+
+    if (body.trim().startsWith('<') || /<[a-z][\s\S]*>/i.test(body)) {
+      // HTML email - iframe sandbox
+      iframe.style.display = 'block';
+      plain.classList.remove('visible');
+      iframe.srcdoc = body;
+      // Auto-resize iframe
+      iframe.onload = () => {
+        try {
+          const h = iframe.contentDocument?.body?.scrollHeight;
+          if (h) iframe.style.minHeight = Math.min(h + 20, 800) + 'px';
+        } catch (_) {}
+      };
+    } else {
+      // Plain text
+      iframe.style.display = 'none';
+      plain.textContent = body;
+      plain.classList.add('visible');
+    }
+  },
+
+  showDetailPlaceholder() {
+    document.getElementById('detail-placeholder').style.display = '';
+    document.getElementById('detail-content').classList.remove('visible');
+  },
+
+  updateCountdown(secondsLeft) {
+    const pct = (secondsLeft / CONFIG.POLL_INTERVAL) * 100;
+    const fill = document.getElementById('refresh-fill');
+    fill.style.width = pct + '%';
+    fill.classList.toggle('warning', secondsLeft <= CONFIG.WARN_THRESHOLD);
+    document.getElementById('refresh-label').textContent = secondsLeft + 's';
+    document.getElementById('refresh-bar').setAttribute('aria-label', `Inbox refreshes in ${secondsLeft} seconds`);
+  },
+
+  setRefreshing(active) {
+    const icon = document.getElementById('refresh-icon');
+    icon.classList.toggle('spinning', active);
+  },
+};
+
+/* ============================================
+   Section 9: Poller Module
+   ============================================ */
+const Poller = {
+  start() {
+    this.stop();
+    AppState.secondsLeft = CONFIG.POLL_INTERVAL;
+    Renderer.updateCountdown(AppState.secondsLeft);
+
+    AppState.countdownTimer = setInterval(() => {
+      AppState.secondsLeft--;
+      Renderer.updateCountdown(AppState.secondsLeft);
+      if (AppState.secondsLeft <= 0) {
+        this.trigger();
+      }
+    }, 1000);
+  },
+
+  stop() {
+    if (AppState.pollTimer)     { clearTimeout(AppState.pollTimer);   AppState.pollTimer = null; }
+    if (AppState.countdownTimer){ clearInterval(AppState.countdownTimer); AppState.countdownTimer = null; }
+  },
+
+  async trigger() {
+    if (!AppState.sidToken) return;
+    this.stop();
+    Renderer.setRefreshing(true);
+
+    try {
+      const data = await GuerrillaAPI.checkEmail(AppState.sidToken, AppState.seqNum);
+      if (data && Array.isArray(data.list)) {
+        const newEmails = data.list.filter(m => m.mail_id);
+        if (newEmails.length > 0) {
+          // Prepend new, keep existing
+          const existingIds = new Set(AppState.emails.map(e => e.mail_id));
+          const fresh = newEmails.filter(m => !existingIds.has(m.mail_id));
+          if (fresh.length > 0) {
+            AppState.emails = [...fresh, ...AppState.emails];
+            if (fresh.length === 1) Toast.show(`New email from ${shortenEmail(fresh[0].mail_from)}`, 'info');
+            else Toast.show(`${fresh.length} new emails`, 'info');
+          }
+          // Merge read status for existing
+          newEmails.forEach(m => {
+            const existing = AppState.emails.find(e => e.mail_id === m.mail_id);
+            if (existing) Object.assign(existing, m);
+          });
+          // Update seq
+          if (data.count) AppState.seqNum = parseInt(data.count, 10) || AppState.seqNum;
+        }
+        Renderer.renderMailList(AppState.emails);
+      }
+    } catch (e) {
+      console.error('[TempMail] Poll error:', e);
+    } finally {
+      Renderer.setRefreshing(false);
+      this.start();
+    }
+  },
+};
+
+/* ============================================
+   Section 10: UI Interaction Module
+   ============================================ */
+const UI = {
+  async openEmail(mailId) {
+    // Update active state in list
+    AppState.selectedId = mailId;
+    document.querySelectorAll('.mail-card').forEach(c => {
+      c.classList.toggle('active', c.dataset.id === mailId);
+    });
+
+    // Mark as read in state
+    const listItem = AppState.emails.find(e => e.mail_id === mailId);
+    if (listItem) listItem.mail_read = '1';
+    document.querySelectorAll(`.mail-card[data-id="${mailId}"]`).forEach(c => {
+      c.classList.remove('unread');
+      c.classList.add('read');
+    });
+
+    // Check cache
+    if (AppState.openedEmails[mailId]) {
+      Renderer.renderDetail(AppState.openedEmails[mailId]);
+      this.showDetailPanel();
+      return;
+    }
+
+    // Fetch full email
+    try {
+      const mail = await GuerrillaAPI.fetchEmail(mailId, AppState.sidToken);
+      AppState.openedEmails[mailId] = mail;
+      Renderer.renderDetail(mail);
+      this.showDetailPanel();
+    } catch (e) {
+      Toast.show('Failed to load email. Please try again.', 'error');
+      console.error('[TempMail] fetchEmail error:', e);
+    }
+  },
+
+  showDetailPanel() {
+    document.getElementById('detail').classList.add('open');
+  },
+
+  hideDetailPanel() {
+    document.getElementById('detail').classList.remove('open');
+    AppState.selectedId = null;
+    document.querySelectorAll('.mail-card').forEach(c => c.classList.remove('active'));
+    Renderer.showDetailPlaceholder();
+  },
+
+  async copyEmail() {
+    const btn = document.getElementById('copy-btn');
+    const textEl = btn.querySelector('.btn-text');
+    const iconEl = btn.querySelector('.btn-icon');
+    try {
+      await Clipboard.copy(AppState.emailAddr);
+      btn.classList.add('btn-success');
+      textEl.textContent = 'Copied!';
+      iconEl.textContent = '✓';
+      Toast.show('Email address copied!', 'success');
+      setTimeout(() => {
+        btn.classList.remove('btn-success');
+        textEl.textContent = 'Copy';
+        iconEl.textContent = '📋';
+      }, CONFIG.COPY_FEEDBACK_MS);
+    } catch {
+      btn.classList.add('btn-error');
+      textEl.textContent = 'Failed';
+      setTimeout(() => {
+        btn.classList.remove('btn-error');
+        textEl.textContent = 'Copy';
+      }, 1500);
+    }
+  },
+
+  async newAddress() {
+    const btn = document.getElementById('new-addr-btn');
+    btn.disabled = true;
+    btn.classList.add('spinning');
+
+    // Reset state
+    Poller.stop();
+    AppState.emails = [];
+    AppState.selectedId = null;
+    AppState.seqNum = 0;
+    AppState.openedEmails = {};
+    AppState.aiCache = {};
+    AppState.sidToken = null;
+    AppState.emailAddr = null;
+
+    Renderer.showDetailPlaceholder();
+    Renderer.setLoading();
+
+    const emailDisp = document.getElementById('email-display');
+    emailDisp.textContent = 'Generating…';
+    emailDisp.classList.add('loading-text');
+
+    try {
+      const data = await GuerrillaAPI.newAddress();
+      AppState.sidToken = data.sid_token;
+      AppState.emailAddr = data.email_addr;
+      Renderer.setEmail(data.email_addr);
+      AppState.emails = [];
+      Renderer.renderMailList([]);
+      Poller.start();
+      Toast.show('New address generated!', 'success');
+    } catch (e) {
+      Toast.show('Failed to get new address. Please try again.', 'error');
+      emailDisp.textContent = 'Error — try again';
+      console.error('[TempMail] newAddress error:', e);
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('spinning');
+    }
+  },
+
+  async copyOtp(btnEl, code) {
+    try {
+      await Clipboard.copy(code);
+      btnEl.classList.add('copied');
+      btnEl.textContent = '✓ Copied';
+      Toast.show(`Code ${code} copied!`, 'success');
+      setTimeout(() => {
+        btnEl.classList.remove('copied');
+        btnEl.textContent = 'Copy';
+      }, CONFIG.COPY_FEEDBACK_MS);
+    } catch {
+      Toast.show('Copy failed', 'error');
+    }
+  },
+
+  async runAI() {
+    const mailId = AppState.selectedId;
+    if (!mailId) return;
+    const mail = AppState.openedEmails[mailId];
+    if (!mail) return;
+
+    const btn = document.getElementById('ai-btn');
+    const btnText = document.getElementById('ai-btn-text');
+    const output = document.getElementById('ai-output');
+
+    btn.disabled = true;
+    btn.classList.add('loading');
+    btnText.textContent = 'Analyzing…';
+    output.classList.remove('visible');
+    output.textContent = '';
+
+    try {
+      const summary = await AISummarizer.summarize(mailId, mail.mail_body || '');
+      output.classList.add('visible');
+      // Typewriter effect
+      output.textContent = '';
+      let i = 0;
+      const type = () => {
+        if (i < summary.length) {
+          output.textContent += summary[i++];
+          setTimeout(type, 22);
+        }
+      };
+      type();
+      btnText.textContent = 'Re-summarize';
+    } catch (e) {
+      Toast.show('AI summary failed. Is Puter.js available?', 'error');
+      btnText.textContent = 'Summarize';
+      console.error('[TempMail] AI error:', e);
+    } finally {
+      btn.disabled = false;
+      btn.classList.remove('loading');
+    }
+  },
+};
+
+/* ============================================
+   Utilities
+   ============================================ */
+function escHtml(str) {
+  return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function shortenEmail(from) {
+  if (!from) return '';
+  const m = from.match(/<([^>]+)>/) || from.match(/([^\s]+@[^\s]+)/);
+  return m ? m[1] : from;
+}
+
+function formatTime(ts, full = false) {
+  if (!ts || isNaN(ts)) return '';
+  const d = new Date(ts < 1e10 ? ts * 1000 : ts);
+  const now = new Date();
+  if (full) return d.toLocaleString();
+  const isToday = d.toDateString() === now.toDateString();
+  if (isToday) return d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+
+/* ============================================
+   Section 10: Initialization
+   ============================================ */
+async function init() {
+  // Wire up buttons
+  document.getElementById('copy-btn').addEventListener('click', () => UI.copyEmail());
+  document.getElementById('new-addr-btn').addEventListener('click', () => UI.newAddress());
+  document.getElementById('refresh-bar').addEventListener('click', () => Poller.trigger());
+  document.getElementById('refresh-bar').addEventListener('keydown', e => {
+    if (e.key === 'Enter' || e.key === ' ') Poller.trigger();
+  });
+  document.getElementById('mobile-back-btn').addEventListener('click', () => UI.hideDetailPanel());
+  document.getElementById('ai-btn').addEventListener('click', () => UI.runAI());
+
+  // Fetch initial email address
+  try {
+    const data = await GuerrillaAPI.getEmail();
+    AppState.sidToken = data.sid_token;
+    AppState.emailAddr = data.email_addr;
+    Renderer.setEmail(data.email_addr);
+    Renderer.renderMailList([]);
+    Poller.start();
+  } catch (e) {
+    document.getElementById('email-display').textContent = 'Connection failed — refresh page';
+    document.getElementById('mail-list').innerHTML = `
+      <li>
+        <div class="inbox-state">
+          <div class="state-icon" aria-hidden="true">⚠️</div>
+          <div class="state-title">Could not connect</div>
+          <div class="state-sub">Failed to reach Guerrilla Mail API. Check your internet connection and refresh the page.</div>
+        </div>
+      </li>`;
+    console.error('[TempMail] init error:', e);
+  }
+}
+
+document.addEventListener('DOMContentLoaded', init);
+</script>
+</body>
+</html>
